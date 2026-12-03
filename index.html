@@ -1,0 +1,216 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>Dasometría Eucalipto Pro</title>
+    <style>
+        body { font-family: system-ui, -apple-system, sans-serif; margin: 0; background: #121814; color: #e8f5e9; }
+        header { background: #1b5e20; padding: 10px; text-align: center; font-weight: bold; font-size: 1.05em; }
+        
+        /* Visor principal */
+        .visor-box { position: relative; width: 100%; background: #000; display: flex; justify-content: center; align-items: center; overflow: hidden; min-height: 260px; max-height: 46vh; border-bottom: 2px solid #2e7d32; }
+        video, img { width: 100%; height: auto; display: block; }
+        
+        .guide-line { position: absolute; top: 0; bottom: 0; width: 2px; box-shadow: 0 0 4px #000; pointer-events: none; z-index: 10; }
+        #lineL { background: #ff3d00; } /* Izquierda roja */
+        #lineR { background: #00e5ff; } /* Derecha azul */
+        .center-mark { position: absolute; top: 50%; left: 0; right: 0; height: 1px; background: rgba(255,255,255,0.4); pointer-events: none; z-index: 10; }
+        
+        /* Barra de cambio de modo */
+        .mode-bar { display: flex; background: #1a241d; border-bottom: 1px solid #2e7d32; }
+        .mode-btn { flex: 1; padding: 10px; text-align: center; font-weight: bold; font-size: 0.9em; cursor: pointer; border: none; background: transparent; color: #aaa; border-radius: 0; }
+        .mode-btn.active { background: #2e7d32; color: #fff; }
+
+        .controls { padding: 12px; display: flex; flex-direction: column; gap: 10px; }
+        .row { display: flex; justify-content: space-between; align-items: center; gap: 8px; }
+        
+        input[type="range"] { width: 100%; height: 28px; margin: 2px 0; }
+        #sliderL { accent-color: #ff3d00; }
+        #sliderR { accent-color: #00e5ff; }
+        
+        input[type="number"] { width: 68px; padding: 6px; border-radius: 6px; border: none; font-size: 1em; text-align: center; font-weight: bold; }
+        
+        .result-box { background: #1e2b22; padding: 10px; border-radius: 8px; border-left: 4px solid #4caf50; text-align: center; }
+        .big-num { font-size: 1.9em; font-weight: bold; color: #81c784; }
+        
+        button.action-btn { background: #2e7d32; color: white; border: none; padding: 12px; border-radius: 8px; font-size: 0.95em; font-weight: bold; cursor: pointer; }
+        button.action-btn:active { background: #1b5e20; }
+        .btn-cal { background: #0277bd; color: white; border: none; border-radius: 6px; padding: 8px 10px; font-size: 0.85em; font-weight: bold; }
+        .btn-sec { background: #37474f; color: white; border: none; border-radius: 8px; font-size: 0.85em; padding: 10px; font-weight: bold; }
+        
+        .calib-panel { background: #1a262b; padding: 8px; border-radius: 6px; border: 1px solid #0277bd; font-size: 0.85em; }
+        .stats { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+        .stat-card { background: #1a241d; padding: 8px; border-radius: 6px; text-align: center; }
+    </style>
+</head>
+<body>
+
+<header>🌲 Dasometría Eucalipto</header>
+
+<!-- Visor en tiempo real / Foto -->
+<div class="visor-box">
+    <video id="video" autoplay playsinline muted></video>
+    <img id="photoPreview" style="display: none;" />
+    <div id="statusMsg" style="position: absolute; color: #ffb74d; font-size: 0.85em; text-align: center; padding: 15px; display: none;"></div>
+    
+    <div class="center-mark"></div>
+    <div id="lineL" class="guide-line" style="left: 35%;"></div>
+    <div id="lineR" class="guide-line" style="left: 65%;"></div>
+</div>
+
+<!-- Selector de modo: Cámara en Vivo o Foto -->
+<div class="mode-bar">
+    <button id="btnLive" class="mode-btn active" onclick="activarCamaraVivo()">🎥 Cámara en Vivo</button>
+    <label class="mode-btn" style="display: flex; align-items: center; justify-content: center;">
+        📷 Sacar Foto
+        <input type="file" accept="image/*" capture="environment" onchange="cargarFoto(event)" style="display: none;">
+    </label>
+</div>
+
+<div class="controls">
+    <!-- Deslizadores independientes -->
+    <div>
+        <label style="font-size: 0.8em; color: #ff8a65;">◀ Borde Izquierdo (Rojo):</label>
+        <input type="range" id="sliderL" min="1" max="98" value="35" step="0.2">
+        
+        <label style="font-size: 0.8em; color: #80deea;">Borde Derecho (Azul) ▶:</label>
+        <input type="range" id="sliderR" min="2" max="99" value="65" step="0.2">
+    </div>
+
+    <!-- Parámetros -->
+    <div class="row">
+        <div>
+            <label style="font-size: 0.8em;">Dist. tronco (m):</label><br>
+            <input type="number" id="dist" value="2.0" step="0.1" min="0.5">
+        </div>
+        <div>
+            <label style="font-size: 0.8em;">Radio parcela (m):</label><br>
+            <input type="number" id="radius" value="10" step="1" min="2">
+        </div>
+        <div style="text-align: right;">
+            <label style="font-size: 0.8em;">Óptica guardada:</label><br>
+            <span id="kOut" style="font-weight: bold; color: #4fc3f7;">0.750</span>
+        </div>
+    </div>
+
+    <!-- Resultado -->
+    <div class="result-box">
+        <div>Diámetro Normal (DAP): <span id="diamOut" class="big-num">0.0</span> cm</div>
+    </div>
+
+    <button class="action-btn" onclick="registrarArbol()">➕ Registrar Eucalipto en Parcela</button>
+
+    <!-- Calibración -->
+    <div class="calib-panel">
+        <div class="row">
+            <span>📏 <b>Calibrar:</b> Ancho objeto (cm):</span>
+            <input type="number" id="realWidth" value="21.0" step="0.5" style="width: 55px;">
+            <button class="btn-cal" onclick="calibrarCamara()">Fijar</button>
+        </div>
+    </div>
+
+    <!-- Resumen Hectárea -->
+    <div class="stats">
+        <div class="stat-card">
+            <small>Árboles medidos</small><br>
+            <strong id="countOut" style="font-size: 1.2em;">0</strong>
+        </div>
+        <div class="stat-card">
+            <small>Densidad (Pies/ha)</small><br>
+            <strong id="haOut" style="font-size: 1.2em; color: #ffb74d;">0</strong>
+        </div>
+        <div class="stat-card">
+            <small>Diámetro Medio</small><br>
+            <strong id="meanDiamOut">0.0 cm</strong>
+        </div>
+        <div class="stat-card">
+            <small>Área Basimétrica (G)</small><br>
+            <strong id="abOut">0.00 m²/ha</strong>
+        </div>
+    </div>
+
+    <div class="row">
+        <button class="btn-sec" style="width: 48%;" onclick="exportarCSV()">📥 Descargar Excel</button>
+        <button class="btn-sec" style="width: 48%; background: #8e2424;" onclick="reiniciar()">🗑️ Nueva Parcela</button>
+    </div>
+</div>
+
+<script>
+    const video = document.getElementById('video');
+    const photoPreview = document.getElementById('photoPreview');
+    const statusMsg = document.getElementById('statusMsg');
+    const btnLive = document.getElementById('btnLive');
+    const sliderL = document.getElementById('sliderL');
+    const sliderR = document.getElementById('sliderR');
+    const lineL = document.getElementById('lineL');
+    const lineR = document.getElementById('lineR');
+    const distInput = document.getElementById('dist');
+    const radiusInput = document.getElementById('radius');
+    
+    let kOptica = parseFloat(localStorage.getItem('kOpticaEucaliptoPro')) || 0.750;
+    document.getElementById('kOut').innerText = kOptica.toFixed(3);
+    let arboles = [];
+    let currentStream = null;
+
+    // Función para arrancar la cámara en tiempo real
+    async function activarCamaraVivo() {
+        btnLive.classList.add('active');
+        photoPreview.style.display = 'none';
+        video.style.display = 'block';
+        statusMsg.style.display = 'none';
+
+        if (currentStream) {
+            currentStream.getTracks().forEach(track => track.stop());
+        }
+
+        try {
+            // Intentar primero cámara trasera
+            currentStream = await navigator.mediaDevices.getUserMedia({ 
+                video: { facingMode: { ideal: "environment" } }, 
+                audio: false 
+            });
+            video.srcObject = currentStream;
+        } catch (err1) {
+            try {
+                // Si falla el filtro trasero, pedir cualquier cámara disponible
+                currentStream = await navigator.mediaDevices.getUserMedia({ video: true, audio: false });
+                video.srcObject = currentStream;
+            } catch (err2) {
+                video.style.display = 'none';
+                statusMsg.style.display = 'block';
+                statusMsg.innerHTML = "⚠️ El contenedor APK bloquea la cámara en vivo.<br>Usa el botón <b>📷 Sacar Foto</b> de la derecha o ábrela en Chrome.";
+            }
+        }
+    }
+
+    // Función para cargar foto estática
+    function cargarFoto(event) {
+        const file = event.target.files[0];
+        if (file) {
+            btnLive.classList.remove('active');
+            const reader = new FileReader();
+            reader.onload = function(e) {
+                video.style.display = 'none';
+                statusMsg.style.display = 'none';
+                photoPreview.src = e.target.result;
+                photoPreview.style.display = 'block';
+            };
+            reader.readAsDataURL(file);
+        }
+    }
+
+    function calcularDiametro() {
+        const posL = parseFloat(sliderL.value);
+        const posR = parseFloat(sliderR.value);
+        
+        lineL.style.left = posL + '%';
+        lineR.style.left = posR + '%';
+
+        const fraccionPantalla = Math.abs(posR - posL) / 100;
+        const distCm = (parseFloat(distInput.value) || 2.0) * 100;
+        
+        const tanSemiAngulo = fraccionPantalla * kOptica;
+        const sinSemiAngulo = tanSemiAngulo / Math.sqrt(1 + Math.pow(tanSemiAngulo, 2));
+        const diametroCm = 2 * distCm * sinSemiAngulo;
+        
